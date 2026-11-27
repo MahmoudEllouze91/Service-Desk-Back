@@ -10,8 +10,16 @@ export interface CreateRequestDto {
   category: string;
   status: RequestStatus;
   urgency: Urgency;
-  userCreatorId: string;
-  assignedOperatorId?: string | null;
+}
+
+function parseAssignedToMe(value?: string): boolean {
+  if (value === undefined || value === 'false') {
+    return false;
+  }
+  if (value === 'true') {
+    return true;
+  }
+  throw new BadRequestException('assignedToMe must be true or false');
 }
 
 export interface UpdateRequestDto {
@@ -28,8 +36,10 @@ export interface RequestPagination {
   pageSize: number;
   title?: string;
   status?: RequestStatus;
+  urgency?: Urgency;
   sortBy: RequestSortBy;
   sortOrder: RequestSortOrder;
+  assignedToMe?: boolean;
 }
 
 export type RequestSortBy = 'createdAt' | 'title' | 'status';
@@ -38,6 +48,8 @@ export type RequestSortOrder = 'asc' | 'desc';
 const defaultPage = 1;
 const defaultPageSize = 10;
 const maxPageSize = 100;
+const titleLength = { min: 3, max: 100 };
+const descriptionLength = { min: 10, max: 2000 };
 
 const createFields = [
   'title',
@@ -45,8 +57,6 @@ const createFields = [
   'category',
   'status',
   'urgency',
-  'userCreatorId',
-  'assignedOperatorId',
 ] as const;
 
 const updateFields = [
@@ -86,6 +96,20 @@ function requireString(
   const value = body[field];
   if (typeof value !== 'string' || value.trim().length === 0) {
     throw new BadRequestException(`${field} must be a non-empty string`);
+  }
+  return value;
+}
+
+function requireRequestText(
+  body: Record<string, unknown>,
+  field: 'title' | 'description',
+): string {
+  const value = requireString(body, field).trim();
+  const limits = field === 'title' ? titleLength : descriptionLength;
+  if (value.length < limits.min || value.length > limits.max) {
+    throw new BadRequestException(
+      `${field} must be between ${limits.min} and ${limits.max} characters`,
+    );
   }
   return value;
 }
@@ -149,6 +173,8 @@ export function validateRequestPagination(
   statusValue?: string,
   sortByValue?: string,
   sortOrderValue?: string,
+  urgencyValue?: string,
+  assignedToMeValue?: string,
 ): RequestPagination {
   const page = parsePositiveInteger(pageValue, 'page');
   const pageSize = parsePositiveInteger(pageSizeValue, 'pageSize');
@@ -164,6 +190,9 @@ export function validateRequestPagination(
   const status = statusValue
     ? requireQueryEnum(statusValue, 'status', RequestStatus)
     : undefined;
+  const urgency = urgencyValue
+    ? requireQueryEnum(urgencyValue, 'urgency', Urgency)
+    : undefined;
   const allowedSortFields: RequestSortBy[] = ['createdAt', 'title', 'status'];
   const sortBy = allowedSortFields.find(
     (field) => field === (sortByValue ?? 'createdAt'),
@@ -177,14 +206,17 @@ export function validateRequestPagination(
   if (sortOrder !== 'asc' && sortOrder !== 'desc') {
     throw new BadRequestException('sortOrder must be one of: asc, desc');
   }
+  const assignedToMe = parseAssignedToMe(assignedToMeValue);
 
   return {
     page,
     pageSize,
     ...(title ? { title } : {}),
     ...(status ? { status } : {}),
+    ...(urgency ? { urgency } : {}),
     sortBy,
     sortOrder,
+    ...(assignedToMe ? { assignedToMe: true } : {}),
   };
 }
 
@@ -220,13 +252,11 @@ export function validateCreateRequest(value: unknown): CreateRequestDto {
   rejectUnknownFields(body, createFields);
 
   return {
-    title: requireString(body, 'title'),
-    description: requireString(body, 'description'),
+    title: requireRequestText(body, 'title'),
+    description: requireRequestText(body, 'description'),
     category: requireString(body, 'category'),
     status: requireEnum(body, 'status', RequestStatus),
     urgency: requireEnum(body, 'urgency', Urgency),
-    userCreatorId: requireString(body, 'userCreatorId'),
-    assignedOperatorId: optionalAssignedOperatorId(body),
   };
 }
 
@@ -239,10 +269,10 @@ export function validateUpdateRequest(value: unknown): UpdateRequestDto {
 
   const update: UpdateRequestDto = {};
   if (Object.hasOwn(body, 'title')) {
-    update.title = requireString(body, 'title');
+    update.title = requireRequestText(body, 'title');
   }
   if (Object.hasOwn(body, 'description')) {
-    update.description = requireString(body, 'description');
+    update.description = requireRequestText(body, 'description');
   }
   if (Object.hasOwn(body, 'category')) {
     update.category = requireString(body, 'category');

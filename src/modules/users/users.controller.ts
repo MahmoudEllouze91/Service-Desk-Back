@@ -6,7 +6,10 @@ import {
   Param,
   Patch,
   Post,
+  Req,
+  UseGuards,
 } from '@nestjs/common';
+import { AuthGuard, type AuthenticatedRequest } from '../auth/auth.guard.js';
 import {
   validateCreateUser,
   validateUpdateUser,
@@ -15,34 +18,49 @@ import {
 import { UsersService } from './users.service.js';
 
 @Controller('users')
+@UseGuards(AuthGuard)
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}
 
   @Get()
-  findAll() {
-    return this.usersService.findAll();
+  findAll(@Req() request: AuthenticatedRequest) {
+    return this.usersService.findAll(request.user);
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.usersService.findOne(validateUserId(id));
+  findOne(
+    @Param('id') id: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.usersService.findOne(validateUserId(id), request.user);
   }
 
   @Post()
-  create(@Body() body: unknown) {
-    return this.usersService.create(validateCreateUser(body));
+  create(
+    @Body() body: unknown,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.usersService.create(validateCreateUser(body), request.user);
   }
 
   @Patch(':id')
-  update(@Param('id') id: string, @Body() body: unknown) {
+  update(
+    @Param('id') id: string,
+    @Body() body: unknown,
+    @Req() request: AuthenticatedRequest,
+  ) {
     return this.usersService.update(
       validateUserId(id),
       validateUpdateUser(body),
+      request.user,
     );
   }
 
   @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.usersService.remove(validateUserId(id));
+  remove(
+    @Param('id') id: string,
+    @Req() request: AuthenticatedRequest,
+  ) {
+    return this.usersService.remove(validateUserId(id), request.user);
   }
 }

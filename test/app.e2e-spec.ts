@@ -1,3 +1,4 @@
+import 'dotenv/config';
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
@@ -23,7 +24,20 @@ describe('AppController (e2e)', () => {
       .expect('Hello World!');
   });
 
+  it('requires authentication for the request API', () => {
+    return request(app.getHttpServer()).get('/requests').expect(401);
+  });
+
+  it('rejects invalid login credentials', () => {
+    return request(app.getHttpServer())
+      .post('/auth/login')
+      .send({ email: 'unknown@example.com', password: 'not-a-real-password' })
+      .expect(401);
+  });
+
   afterEach(async () => {
-    await app.close();
+    if (app) {
+      await app.close();
+    }
   });
 });

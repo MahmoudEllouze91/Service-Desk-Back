@@ -6,6 +6,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
 import { RequestsModule } from './modules/requests/requests.module.js';
 import { UsersModule } from './modules/users/users.module.js';
 import { StatusHistoryModule } from './modules/status-history/status-history.module.js';
+import { AuthModule } from './modules/auth/auth.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
 
@@ -21,6 +22,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     RequestsModule,
     UsersModule,
     StatusHistoryModule,
+    AuthModule,
   ],
   controllers: [AppController],
   providers: [AppService],

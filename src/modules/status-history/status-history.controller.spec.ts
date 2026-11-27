@@ -1,6 +1,19 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { StatusHistoryController } from './status-history.controller.js';
 import { StatusHistoryService } from './status-history.service.js';
+import { AuthGuard } from '../auth/auth.guard.js';
+import { AuthService } from '../auth/auth.service.js';
+import type { AuthenticatedRequest } from '../auth/auth.guard.js';
+
+const actor = {
+  id: 'operator-1',
+  email: 'operator@example.com',
+  firstname: null,
+  lastname: null,
+  role: 'OPERATOR',
+  createdAt: new Date(),
+};
+const actorRequest = { user: actor } as AuthenticatedRequest;
 
 describe('StatusHistoryController', () => {
   let controller: StatusHistoryController;
@@ -9,6 +22,11 @@ describe('StatusHistoryController', () => {
     findOne: vi.fn(),
     create: vi.fn(),
   };
+  const callFindAll = (requestId?: string) =>
+    controller.findAll(requestId, actorRequest);
+  const callFindOne = (id: string) => controller.findOne(id, actorRequest);
+  const callCreate = (body: unknown) =>
+    controller.create(body, actorRequest);
 
   beforeEach(async () => {
     vi.clearAllMocks();
@@ -16,6 +34,8 @@ describe('StatusHistoryController', () => {
       controllers: [StatusHistoryController],
       providers: [
         { provide: StatusHistoryService, useValue: statusHistoryService },
+        { provide: AuthGuard, useValue: { canActivate: vi.fn(() => true) } },
+        { provide: AuthService, useValue: { authenticate: vi.fn() } },
       ],
     }).compile();
 
@@ -25,11 +45,11 @@ describe('StatusHistoryController', () => {
   it('lists all history or filters by request id', async () => {
     statusHistoryService.findAll.mockResolvedValue([]);
 
-    await controller.findAll();
-    expect(statusHistoryService.findAll).toHaveBeenCalledWith(undefined);
-    await controller.findAll('request-1');
-    expect(statusHistoryService.findAll).toHaveBeenLastCalledWith('request-1');
-    expect(() => controller.findAll(' ')).toThrow(
+    await callFindAll();
+    expect(statusHistoryService.findAll).toHaveBeenCalledWith(undefined, actor);
+    await callFindAll('request-1');
+    expect(statusHistoryService.findAll).toHaveBeenLastCalledWith('request-1', actor);
+    expect(() => callFindAll(' ')).toThrow(
       'Request id must be a non-empty string',
     );
   });
@@ -38,9 +58,9 @@ describe('StatusHistoryController', () => {
     const history = { id: 'history-1', status: 'NEW' };
     statusHistoryService.findOne.mockResolvedValue(history);
 
-    await expect(controller.findOne('history-1')).resolves.toBe(history);
-    expect(statusHistoryService.findOne).toHaveBeenCalledWith('history-1');
-    expect(() => controller.findOne(' ')).toThrow(
+    await expect(callFindOne('history-1')).resolves.toBe(history);
+    expect(statusHistoryService.findOne).toHaveBeenCalledWith('history-1', actor);
+    expect(() => callFindOne(' ')).toThrow(
       'Status history id must be a non-empty string',
     );
   });
@@ -53,15 +73,15 @@ describe('StatusHistoryController', () => {
     };
     statusHistoryService.create.mockResolvedValue({ id: 'history-1', ...data });
 
-    await expect(controller.create(data)).resolves.toEqual({
+    await expect(callCreate(data)).resolves.toEqual({
       id: 'history-1',
       ...data,
     });
-    expect(statusHistoryService.create).toHaveBeenCalledWith(data);
-    expect(() => controller.create({ ...data, status: 'INVALID' })).toThrow(
+    expect(statusHistoryService.create).toHaveBeenCalledWith(data, actor);
+    expect(() => callCreate({ ...data, status: 'INVALID' })).toThrow(
       'status must be one of',
     );
-    expect(() => controller.create({ ...data, unexpected: true })).toThrow(
+    expect(() => callCreate({ ...data, unexpected: true })).toThrow(
       'Unknown status history field(s): unexpected',
     );
     expect(statusHistoryService.create).toHaveBeenCalledTimes(1);
@@ -74,10 +94,10 @@ describe('StatusHistoryController', () => {
     };
     statusHistoryService.create.mockResolvedValue({ id: 'history-2', ...data });
 
-    await expect(controller.create(data)).resolves.toEqual({
+    await expect(callCreate(data)).resolves.toEqual({
       id: 'history-2',
       ...data,
     });
-    expect(statusHistoryService.create).toHaveBeenCalledWith(data);
+    expect(statusHistoryService.create).toHaveBeenCalledWith(data, actor);
   });
 });

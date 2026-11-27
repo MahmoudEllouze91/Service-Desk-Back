@@ -36,11 +36,25 @@ model User {
   lastname String?
   role Role
   createdAt DateTime @default(now())
+  passwordHash String?
 
   createdRequests  Request[]       @relation("userCreator")
   assignedRequests Request[]       @relation("assignedOperator")
   statusChanges StatusHistory[]
   comments Comment[]
+  sessions Session[]
+}
+
+model Session {
+  id String @id @default(cuid())
+  tokenHash String @unique
+  userId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
 }
 
 model Request {

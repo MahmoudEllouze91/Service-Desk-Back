@@ -1,40 +1,64 @@
 import {
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { publicUserSelect } from '../auth/auth.service.js';
 import type { CreateUserDto, UpdateUserDto } from './users.dto.js';
+import type { PublicUser } from '../auth/auth.service.js';
 
 @Injectable()
 export class UsersService {
   constructor(private readonly prisma: PrismaService) {}
 
-  findAll() {
-    return this.prisma.user.findMany({ orderBy: { email: 'asc' } });
+  findAll(actor: PublicUser) {
+    if (actor.role === 'REQUESTER') {
+      throw new ForbiddenException('Requesters cannot list users');
+    }
+    return this.prisma.user.findMany({
+      orderBy: { email: 'asc' },
+      select: publicUserSelect,
+    });
   }
 
-  async findOne(id: string) {
-    const user = await this.prisma.user.findUnique({ where: { id } });
+  async findOne(id: string, actor: PublicUser) {
+    if (actor.role === 'REQUESTER' && actor.id !== id) {
+      throw new NotFoundException(`User ${id} was not found`);
+    }
+    const user = await this.prisma.user.findUnique({
+      where: { id },
+      select: publicUserSelect,
+    });
     if (!user) {
       throw new NotFoundException(`User ${id} was not found`);
     }
     return user;
   }
 
-  async create(data: CreateUserDto) {
+  async create(data: CreateUserDto, actor: PublicUser) {
+    this.requireManager(actor);
     try {
-      return await this.prisma.user.create({ data });
+      return await this.prisma.user.create({
+        data,
+        select: publicUserSelect,
+      });
     } catch (error) {
       this.throwForUserConflict(error);
       throw error;
     }
   }
 
-  async update(id: string, data: UpdateUserDto) {
+  async update(id: string, data: UpdateUserDto, actor: PublicUser) {
+    this.requireManager(actor);
     try {
-      return await this.prisma.user.update({ where: { id }, data });
+      return await this.prisma.user.update({
+        where: { id },
+        data,
+        select: publicUserSelect,
+      });
     } catch (error) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -47,9 +71,13 @@ export class UsersService {
     }
   }
 
-  async remove(id: string) {
+  async remove(id: string, actor: PublicUser) {
+    this.requireManager(actor);
     try {
-      return await this.prisma.user.delete({ where: { id } });
+      return await this.prisma.user.delete({
+        where: { id },
+        select: publicUserSelect,
+      });
     } catch (error) {
       if (
         error instanceof Prisma.PrismaClientKnownRequestError &&
@@ -75,6 +103,12 @@ export class UsersService {
       error.code === 'P2002'
     ) {
       throw new ConflictException('A user with this email already exists');
+    }
+  }
+
+  private requireManager(actor: PublicUser): void {
+    if (actor.role !== 'MANAGER') {
+      throw new ForbiddenException('Only managers can manage users');
     }
   }
 }
